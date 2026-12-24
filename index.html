@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IDX Insight AI — Dashboard BI Bursa Efek Indonesia</title>
+<meta name="description" content="Dashboard Business Intelligence berbasis AI untuk data Bursa Efek Indonesia (PWA).">
+<meta name="theme-color" content="#0d366b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app viz-root">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <img src="icons/icon-192.png" alt="" width="34" height="34">
+      <div><strong>IDX Insight AI</strong><span>Dashboard BI · PWA</span></div>
+    </div>
+    <nav id="nav">
+      <a href="#overview" data-page="overview">Ringkasan Pasar</a>
+      <a href="#sektor" data-page="sektor">Sektor</a>
+      <a href="#asing" data-page="asing">Aliran Dana Asing</a>
+      <a href="#broker" data-page="broker">Broker</a>
+      <a href="#margin" data-page="margin">Margin &amp; Short Selling</a>
+      <a href="#screener" data-page="screener">Screener Saham</a>
+      <a href="#statistik" data-page="statistik">Statistik Harian BEI <em>Resmi</em></a>
+      <a href="#tren" data-page="tren">Tren IHSG &amp; LQ45 <em>Live</em></a>
+      <a href="#ailab" data-page="ailab">AI Lab <em>ML</em></a>
+      <a href="#asisten" data-page="asisten">Asisten AI <em>Chat</em></a>
+      <a href="#tentang" data-page="tentang">Tentang &amp; Referensi</a>
+    </nav>
+    <div class="side-foot">
+      Sumber: data publik Bursa Efek Indonesia (idx.co.id). Ringkasan per <b id="asOf"></b>.
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu">☰</button>
+      <h1 id="pageTitle">Ringkasan Pasar</h1>
+      <div class="top-actions">
+        <span class="pill" id="updPill" hidden></span>
+        <span class="pill" id="netStatus" title="Status koneksi">● Online</span>
+        <button class="btn ghost" id="installBtn" hidden>⤓ Install App</button>
+        <button class="icon-btn" id="themeBtn" aria-label="Ganti tema" title="Ganti tema terang/gelap">◐</button>
+      </div>
+    </header>
+
+    <main id="pages">
+      <!-- OVERVIEW -->
+      <section class="page" id="page-overview">
+        <div class="ticker" id="ticker" aria-label="Pergerakan saham LQ45"><div class="ticker-track" id="tickerTrack"></div></div>
+        <div class="hero" id="hero">
+          <div class="hero-main">
+            <div class="hero-lbl"><span class="live-dot"></span><span id="heroLbl">IHSG · Indeks Harga Saham Gabungan</span></div>
+            <div class="hero-val" id="heroVal">–</div>
+            <div class="hero-sub" id="heroSub"></div>
+            <div class="hero-chips" id="heroChips"></div>
+          </div>
+          <div class="hero-spark" id="chHeroSpark"></div>
+          <div class="hero-status" id="heroStatus"></div>
+        </div>
+        <div class="kpis" id="kpis"></div>
+        <div class="card ai-card" id="aiSummaryCard">
+          <div class="card-head"><h2>✦ Ringkasan otomatis oleh AI</h2><span class="muted small">Dihasilkan dari data secara lokal — tanpa internet</span></div>
+          <div id="aiSummary" class="prose"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2>Peta Pasar (Market Map)</h2>
+            <div class="controls">
+              <label>Ukuran <select id="tmSize"><option value="mcap">Kapitalisasi pasar</option><option value="val">Nilai transaksi</option></select></label>
+              <label>Cakupan <select id="tmScope"><option value="all">Semua saham</option><option value="lq45">LQ45</option><option value="margin">Efek Margin</option></select></label>
+            </div>
+          </div>
+          <p class="muted small">Luas kotak = ukuran, warna = perubahan harga harian (merah turun · abu-abu tetap · hijau naik, dibatasi ±5%). Klik kotak untuk detail saham. Terinspirasi heatmap Finviz (AS) &amp; TradingView.</p>
+          <div class="chart tall" id="chTreemap"></div>
+          <div class="legend-div"><span>−5%</span><i></i><span>0</span><i class="up"></i><span>+5%</span></div>
+        </div>
+        <div class="grid2">
+          <div class="card"><div class="card-head"><h2>Market Breadth</h2></div><div class="chart short" id="chBreadth"></div></div>
+          <div class="card"><div class="card-head"><h2>Kinerja Sektor (bobot kapitalisasi)</h2></div><div class="chart" id="chSectorPerf"></div></div>
+        </div>
+        <div class="grid3">
+          <div class="card"><div class="card-head"><h2>Top Gainers</h2></div><div id="tblGainers"></div></div>
+          <div class="card"><div class="card-head"><h2>Top Losers</h2></div><div id="tblLosers"></div></div>
+          <div class="card"><div class="card-head"><h2>Teraktif (Nilai)</h2></div><div id="tblActive"></div></div>
+        </div>
+      </section>
+
+      <!-- SEKTOR -->
+      <section class="page" id="page-sektor" hidden>
+        <div class="grid2">
+          <div class="card"><div class="card-head"><h2>Nilai Transaksi per Sektor</h2></div><div class="chart" id="chSectorVal"></div></div>
+          <div class="card"><div class="card-head"><h2>Kapitalisasi Pasar per Sektor</h2></div><div class="chart" id="chSectorCap"></div></div>
+        </div>
+        <div class="card"><div class="card-head"><h2>Breadth per Sektor</h2><span class="muted small">Jumlah saham naik / tetap / turun</span></div><div class="chart" id="chSectorBreadth"></div></div>
+        <div class="card"><div class="card-head"><h2>Tabel Sektor</h2></div><div id="tblSector"></div></div>
+      </section>
+
+      <!-- ASING -->
+      <section class="page" id="page-asing" hidden>
+        <div class="kpis" id="kpisForeign"></div>
+        <p class="muted small note">Nilai bersih asing = (volume beli asing − volume jual asing) × harga penutupan. Ini <b>estimasi</b> karena data volume tidak menyertakan harga eksekusi per transaksi. Konsep panel diadopsi dari statistik "Investor Type" Bursa Thailand (SET).</p>
+        <div class="grid2">
+          <div class="card"><div class="card-head"><h2>Top Net Buy Asing</h2></div><div class="chart" id="chFBuy"></div></div>
+          <div class="card"><div class="card-head"><h2>Top Net Sell Asing</h2></div><div class="chart" id="chFSell"></div></div>
+        </div>
+        <div class="card"><div class="card-head"><h2>Net Asing per Sektor</h2></div><div class="chart" id="chFSector"></div></div>
+      </section>
+
+      <!-- BROKER -->
+      <section class="page" id="page-broker" hidden>
+        <div class="kpis" id="kpisBroker"></div>
+        <div class="grid2">
+          <div class="card"><div class="card-head"><h2>20 Broker Teratas (Nilai)</h2></div><div class="chart tall" id="chBroker"></div></div>
+          <div class="card"><div class="card-head"><h2>Konsentrasi Pasar Broker</h2><span class="muted small">Kurva kumulatif pangsa nilai</span></div><div class="chart tall" id="chBrokerConc"></div></div>
+        </div>
+        <div class="card"><div class="card-head"><h2>Ukuran Order Rata-rata vs Frekuensi</h2><span class="muted small">Ritel cenderung frekuensi tinggi &amp; order kecil; institusi sebaliknya</span></div><div class="chart" id="chBrokerScatter"></div></div>
+        <div class="card"><div class="card-head"><h2>Tabel Broker</h2></div><div id="tblBroker" class="tbl-scroll"></div></div>
+      </section>
+
+      <!-- MARGIN -->
+      <section class="page" id="page-margin" hidden>
+        <div class="kpis" id="kpisMargin"></div>
+        <div class="grid2">
+          <div class="card"><div class="card-head"><h2>Jumlah Efek Margin per Bulan</h2></div><div class="chart" id="chMarginTotal"></div></div>
+          <div class="card"><div class="card-head"><h2>Efek Masuk (Baru) vs Keluar</h2></div><div class="chart" id="chMarginFlow"></div></div>
+        </div>
+        <div class="grid2">
+          <div class="card"><div class="card-head"><h2 id="marginSectorTitle">Efek Margin per Sektor</h2></div><div class="chart" id="chMarginSector"></div></div>
+          <div class="card"><div class="card-head"><h2>Kontribusi Efek Margin terhadap Pasar</h2></div><div class="chart" id="chMarginShare"></div></div>
+        </div>
+        <div class="grid2">
+          <div class="card"><div class="card-head"><h2>Masuk &amp; Keluar per Bulan</h2></div><div id="marginLog" class="log"></div></div>
+          <div class="card"><div class="card-head"><h2>Short Selling</h2></div><div id="shortInfo" class="prose"></div></div>
+        </div>
+      </section>
+
+      <!-- SCREENER -->
+      <section class="page" id="page-screener" hidden>
+        <div class="card">
+          <div class="filters">
+            <input type="search" id="fSearch" placeholder="Cari kode / nama emiten…">
+            <select id="fSector"><option value="">Semua sektor</option></select>
+            <select id="fBoard"><option value="">Semua papan</option></select>
+            <select id="fFlag">
+              <option value="">Semua efek</option>
+              <option value="traded">Hanya yang ditransaksikan</option>
+              <option value="margin">Efek margin (bulan terbaru)</option>
+              <option value="lq45">LQ45 (lamp. 1.d)</option>
+              <option value="lp">Punya liquidity provider</option>
+              <option value="fbuy">Net buy asing</option>
+            </select>
+            <button class="btn ghost" id="fExport">⤓ CSV</button>
+          </div>
+          <div class="muted small" id="fCount"></div>
+          <div id="tblScreener" class="tbl-scroll"></div>
+        </div>
+      </section>
+
+      <!-- TREN -->
+      <section class="page" id="page-statistik" hidden>
+        <div id="statBody">
+          <div class="kpis" id="kpisStat"></div>
+          <div class="card">
+            <div class="card-head"><h2>Pergerakan IHSG harian</h2><span class="muted small" id="statRangeLbl"></span></div>
+            <p class="muted small">Badan lilin = penutupan sebelumnya → penutupan hari itu, garis tipis = harga tertinggi &amp; terendah. Hijau naik, merah turun. Sumber: PDF IDX Daily Statistics.</p>
+            <div class="chart" id="chStatIhsg"></div>
+          </div>
+          <div class="grid2">
+            <div class="card"><div class="card-head"><h2>Net beli/jual asing per hari</h2><span class="muted small">miliar Rp</span></div><div class="chart" id="chStatForeign"></div></div>
+            <div class="card"><div class="card-head"><h2>Nilai transaksi per hari</h2><span class="muted small">miliar Rp · reguler vs negosiasi</span></div><div class="chart" id="chStatValue"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Peta panas indeks sektor</h2><span class="muted small">perubahan harian % · klik sel untuk detail</span></div>
+            <div class="chart" id="chStatSector"></div>
+            <div class="legend-div"><span>−3%</span><i></i><span>0</span><i class="up"></i><span>+3%</span></div>
+          </div>
+          <div class="grid2">
+            <div class="card"><div class="card-head"><h2>Sebaran pergerakan saham</h2><span class="muted small">jumlah saham per kelompok perubahan harga</span></div><div class="chart" id="chStatBreadth"></div></div>
+            <div class="card"><div class="card-head"><h2>Penggerak IHSG periode ini</h2><span class="muted small">total poin dari daftar top 10 harian</span></div><div class="chart" id="chStatMovers"></div></div>
+          </div>
+          <div class="grid2">
+            <div class="card"><div class="card-head"><h2>IHSG vs bursa ASEAN (YTD)</h2><span class="muted small" id="aseanDate"></span></div><div class="chart short" id="chStatAsean"></div></div>
+            <div class="card"><div class="card-head"><h2>Valuasi pasar (PER)</h2><span class="muted small">price to earnings ratio pasar, kali</span></div><div class="chart short" id="chStatVal"></div></div>
+          </div>
+          <div class="card" id="idxEvalCard"><div class="card-head"><h2>Konstituen &amp; bobot LQ45</h2><span class="muted small" id="idxEvalLbl"></span></div>
+            <div id="idxEvalChips" class="evchips"></div>
+            <div class="chart" id="chLqWeight"></div>
+          </div>
+          <div class="card"><div class="card-head"><h2>Tabel statistik harian</h2><span class="muted small">klik judul kolom untuk mengurutkan</span></div><div id="tblStat" class="tbl-scroll"></div></div>
+        </div>
+      </section>
+      <section class="page" id="page-tren" hidden>
+        <div id="trenBody">
+          <div class="kpis" id="kpisTren"></div>
+          <div class="card">
+            <div class="card-head"><h2>Pergerakan IHSG</h2><div class="seg" id="trenRange"></div></div>
+            <p class="muted small">Harga penutupan harian Indeks Harga Saham Gabungan (^JKSE). Sumber: Yahoo Finance, diperbarui otomatis setiap hari bursa.</p>
+            <div class="chart" id="chIhsg"></div>
+          </div>
+          <div class="grid2">
+            <div class="card"><div class="card-head"><h2 id="lq45Title">Return saham LQ45</h2></div><div class="chart" id="chLq45"></div></div>
+            <div class="card"><div class="card-head"><h2>Kurs USD/IDR</h2></div><div class="chart" id="chFx"></div>
+              <div class="card-head" style="margin-top:12px"><h2>Tabel return LQ45</h2></div><div id="tblTren" class="tbl-scroll"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI LAB -->
+      <section class="page" id="page-ailab" hidden>
+        <div class="card ai-card">
+          <div class="card-head"><h2>✦ Segmentasi Saham dengan K-Means Clustering</h2>
+            <div class="controls"><label>Jumlah klaster (k) <select id="kSel"><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label></div>
+          </div>
+          <p class="muted small">Unsupervised machine learning berjalan langsung di browser. Fitur: log nilai transaksi, perubahan harga %, log frekuensi, turnover (volume ÷ saham tercatat), dan partisipasi asing. Fitur distandarkan (z-score), inisialisasi k-means++ dengan seed tetap agar hasil konsisten.</p>
+          <div class="chart tall" id="chCluster"></div>
+          <div id="clusterTbl"></div>
+        </div>
+        <div class="card ai-card">
+          <div class="card-head"><h2>✦ Deteksi Anomali Transaksi</h2></div>
+          <p class="muted small">Robust z-score (median &amp; MAD) pada turnover dan besarnya perubahan harga. Skor &gt; 3,5 dianggap anomali — kandidat "unusual market activity" untuk ditelusuri.</p>
+          <div class="chart" id="chAnomaly"></div>
+          <div id="anomalyTbl"></div>
+        </div>
+        <div class="card ai-card">
+          <div class="card-head"><h2>✦ Skor Likuiditas &amp; Kesehatan (AI Scoring)</h2></div>
+          <p class="muted small">Skor 0–100 gabungan dari nilai transaksi, frekuensi, spread bid–offer, status margin/LQ45, dan keberadaan liquidity provider. Bukan rekomendasi investasi.</p>
+          <div id="scoreTbl"></div>
+        </div>
+      </section>
+
+      <!-- ASISTEN -->
+      <section class="page" id="page-asisten" hidden>
+        <div class="chat-wrap">
+          <div class="card chat-card">
+            <div class="card-head"><h2>✦ Asisten AI — tanya data dengan bahasa sehari-hari</h2><span class="pill" id="aiMode">Mode: AI Lokal</span></div>
+            <div id="chatLog" class="chat-log" aria-live="polite"></div>
+            <div class="suggest" id="suggest"></div>
+            <form id="chatForm" class="chat-form">
+              <input id="chatInput" autocomplete="off" placeholder="Contoh: saham apa yang paling banyak dibeli asing? / bagaimana kondisi BBCA?">
+              <button class="btn" type="submit">Kirim</button>
+            </form>
+          </div>
+          <div class="card settings">
+            <h2>Pengaturan Model AI</h2>
+            <p class="muted small">Tanpa API key, asisten memakai <b>AI Lokal</b> (mesin intent + analitik di browser), jadi selalu bisa dijalankan. Untuk jawaban generatif, isi API key salah satu penyedia LLM. Key hanya disimpan di browser ini (localStorage).</p>
+            <label>Penyedia
+              <select id="prov">
+                <option value="local">AI Lokal (tanpa key)</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="groq">Groq (Llama, gratis)</option>
+                <option value="openai">OpenAI</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="anthropic">Anthropic Claude</option>
+              </select>
+            </label>
+            <label>API key <input id="apiKey" type="password" placeholder="tempel API key di sini"></label>
+            <label>Model <input id="model" list="modelList" placeholder="nama model"><datalist id="modelList"></datalist></label>
+            <div class="row">
+              <button class="btn" id="saveAi">Simpan</button>
+              <button class="btn ghost" id="listModels">Ambil daftar model</button>
+            </div>
+            <div id="aiMsg" class="muted small"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TENTANG -->
+      <section class="page" id="page-tentang" hidden>
+        <div class="card prose" id="aboutContent"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- Detail saham -->
+<div class="drawer" id="drawer" hidden>
+  <div class="drawer-bg" data-close></div>
+  <div class="drawer-panel" role="dialog" aria-modal="true">
+    <button class="icon-btn close" data-close aria-label="Tutup">✕</button>
+    <div id="drawerBody"></div>
+  </div>
+</div>
+<div class="tooltip-tbl" id="toast" hidden></div>
+<div class="newdata" id="newData" hidden><span>✦ Data pasar terbaru sudah tersedia.</span><button class="btn" id="newDataBtn" type="button">Muat ulang</button></div>
+
+<script src="vendor/echarts.min.js"></script>
+<script src="data/data.js"></script>
+<script src="data/history.js"></script>
+<script src="data/daily_stats.js"></script>
+<script src="js/model.js"></script>
+<script src="js/ai-local.js"></script>
+<script src="js/ai-llm.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
