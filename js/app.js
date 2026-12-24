@@ -40,7 +40,9 @@
     const o = { ...b, ...opt, tooltip: { ...b.tooltip, ...(opt.tooltip || {}) } };
     if (opt.xAxis) o.xAxis = fixAxis(opt.xAxis);
     if (opt.yAxis) o.yAxis = fixAxis(opt.yAxis);
+    [o.xAxis, o.yAxis].forEach(ax2 => (Array.isArray(ax2) ? ax2 : [ax2]).forEach(x => { if (x) x.axisLabel = { ...(ax.axisLabel || {}), ...(x.axisLabel || {}), hideOverlap: true }; }));
     if (opt.legend) o.legend = { textStyle: { color: css('--text-secondary') }, icon: 'roundRect', itemWidth: 12, itemHeight: 10, ...opt.legend };
+    if (innerWidth < 640 && o.grid && !Array.isArray(o.grid) && o.series && o.series.some(x => x.label && x.label.show && x.label.position === 'right')) o.grid = { ...o.grid, right: Math.max(o.grid.right || 0, 64) };
     c.setOption(o);
     if (onClick) c.on('click', onClick);
     charts[id] = c;
@@ -213,7 +215,7 @@
     const ml = margin[margin.length - 1], m0 = margin[0];
     el('kpisMargin').innerHTML = [
       kpi('Efek margin ' + ml.label, ml.total, `${ml.saham} saham · ${ml.etf} ETF`),
-      kpi('Pertumbuhan YTD', '+' + (ml.total - m0.total), `dari ${m0.total} (${m0.label})`),
+      kpi('Perubahan YTD', `<span class="${pctClass(ml.total - m0.total)}">${ml.total - m0.total > 0 ? '+' : ml.total - m0.total < 0 ? '−' : ''}${Math.abs(ml.total - m0.total)}</span>`, `dari ${m0.total} (${m0.label})`),
       kpi('Masuk / keluar ' + ml.label, `${ml.baru.length} / ${ml.keluar.length}`),
       kpi('LQ45 (lamp. 1.d)', ml.lq45, `IDX80 di luar LQ45: ${ml.idx80}`),
       kpi('Efek short selling', ml.short.length, ml.ssKeluar.length ? `${ml.ssKeluar.length} dikeluarkan bulan ini` : ''),
