@@ -1,0 +1,61 @@
+name: Update data & deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Senin–Jumat 10:30 UTC = 17:30 WIB (setelah bursa tutup & data BEI terbit)
+    - cron: '30 10 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        if: github.event_name != 'push'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Ambil data terbaru (IDX + Yahoo Finance)
+        if: github.event_name != 'push'
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          pip install --quiet curl_cffi yfinance pandas
+          python tools/update_data.py
+
+      - name: Simpan data ke repository
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || (git commit -m "Update data otomatis $(TZ=Asia/Jakarta date +'%Y-%m-%d %H:%M') WIB" && git push)
+
+      - name: Siapkan file untuk GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy ke GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
