@@ -4,8 +4,12 @@ on:
   push:
     branches: [main]
   schedule:
-    # Senin–Jumat 10:30 UTC = 17:30 WIB (setelah bursa tutup & data BEI terbit)
-    - cron: '30 10 * * 1-5'
+    # Jadwal GitHub sering telat, jadi ada beberapa jadwal cadangan (semua WIB = UTC+7).
+    # Kalau datanya sudah terbaru, run berikutnya tidak mengubah apa-apa.
+    - cron: '30 10 * * 1-5'   # 17.30 WIB, setelah bursa tutup
+    - cron: '0 12 * * 1-5'    # 19.00 WIB, cadangan
+    - cron: '30 14 * * 1-5'   # 21.30 WIB, cadangan
+    - cron: '0 1 * * 2-6'     # 08.00 WIB esok hari, susulan
   workflow_dispatch:
 
 permissions:
@@ -42,7 +46,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
-          git diff --cached --quiet || (git commit -m "Update data otomatis $(TZ=Asia/Jakarta date +'%Y-%m-%d %H:%M') WIB" && git push)
+          git diff --cached --quiet || (git commit -m "Update data otomatis $(TZ=Asia/Jakarta date +'%Y-%m-%d %H:%M') WIB" && (git push || (git pull --rebase -X theirs && git push)))
 
       - name: Siapkan file untuk GitHub Pages
         uses: actions/upload-pages-artifact@v3
