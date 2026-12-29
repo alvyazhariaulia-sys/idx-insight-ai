@@ -431,7 +431,7 @@
         <div><span>Tertinggi</span><b>${fmtNum(s.high)}</b></div><div><span>Terendah</span><b>${fmtNum(s.low)}</b></div>
         <div><span>Volume</span><b>${fmtBig(s.vol)}</b></div><div><span>Nilai</span><b>${fmtRp(s.val)}</b></div>
         <div><span>Frekuensi${M.flowStale ? ' (' + esc(M.flowAsOf) + ')' : ''}</span><b>${fmtNum(s.freq ?? s.freqIdx)}</b></div><div><span>Kapitalisasi</span><b>${fmtRp(s.mcap)}</b></div>
-        <div><span>Bid</span><b>${fmtNum(s.bid)} × ${fmtBig(s.bidVol)}</b></div><div><span>Offer</span><b>${fmtNum(s.offer)} × ${fmtBig(s.offerVol)}</b></div>
+        <div><span>Bid</span><b>${s.bid ? `${fmtNum(s.bid)} × ${fmtBig(s.bidVol)}` : '–'}</b></div><div><span>Offer</span><b>${s.offer ? `${fmtNum(s.offer)} × ${fmtBig(s.offerVol)}` : '–'}</b></div>
         <div><span>Beli asing${M.flowStale ? ' (' + esc(M.flowAsOf) + ')' : ''}</span><b>${fmtBig(s.fBuy)} lbr</b></div><div><span>Jual asing</span><b>${fmtBig(s.fSell)} lbr</b></div>
         <div><span>Net asing (est.)</span><b class="${pctClass(s.fNet)}">${fmtRp(s.fNet)}</b></div><div><span>Turnover</span><b>${fmtNum(s.turnover, 3)}%</b></div>
       </div>

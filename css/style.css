@@ -300,3 +300,11 @@ nav em { color: #fff; }
   .sent-gauge { height: 130px; }
   #moverTabs { overflow-x: auto; max-width: 100%; }
 }
+
+/* tabel lebar di HP: geser di dalam kartu, halaman tidak ikut melebar */
+@media (max-width: 860px) {
+  .card table, .prose table, .drawer table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .card table th, .card table td { white-space: nowrap; }
+  .prose table th, .prose table td { white-space: normal; min-width: 90px; }
+}
+@media (max-width: 640px) { .kpi .val { font-size: 19px; } .kpis { gap: 10px; } }
