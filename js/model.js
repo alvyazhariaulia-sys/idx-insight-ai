@@ -6,23 +6,34 @@
 
   const LAST_M = Math.max(...(RAW.margin || [{ m: 11 }]).map(m => m.m));
   const BULAN = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  // Sumber harga: 'idx' (lengkap) atau 'yahoo' (harga & volume saja). Kalau yahoo,
+  // frekuensi & asing diambil dari data IDX terakhir (idxFlow) dengan tanggalnya sendiri.
+  const SOURCE = RAW.source || 'idx';
+  const FLOW = SOURCE === 'yahoo' && RAW.idxFlow ? Object.fromEntries(RAW.idxFlow.rows.map(r => [r[0], r])) : null;
+  const flowAsOf = FLOW ? RAW.idxFlow.asOf : RAW.asOf;
   const stocks = RAW.stocks.map(r => {
     const o = {};
     cols.forEach((c, i) => (o[c] = r[i]));
+    if (FLOW) {
+      const f = FLOW[o.kode];
+      o.fBuy = f ? f[1] : 0; o.fSell = f ? f[2] : 0; o.freqIdx = f ? f[3] : 0; o.flowClose = f ? f[4] : 0; o.flowVol = f ? (f[6] || 0) : 0; o.flowVal = f ? (f[7] || 0) : 0;
+      o.freq = null;
+    }
     o.sektorNama = SECT[o.sektor] || 'Lainnya';
     o.prev = +o.prev || 0;
     o.close = +o.close || o.prev;
     o.chg = o.close - o.prev;
     o.pct = o.prev ? (o.chg / o.prev) * 100 : 0;
-    o.traded = (o.freq || 0) > 0;
+    o.traded = FLOW ? (o.vol || 0) > 0 : (o.freq || 0) > 0;
     o.mcap = o.close * (o.shares || 0);
     o.mcapPrev = o.prev * (o.shares || 0);
     o.fNetVol = (o.fBuy || 0) - (o.fSell || 0);
-    o.fNet = o.fNetVol * o.close;
-    o.fBuyVal = (o.fBuy || 0) * o.close;
-    o.fSellVal = (o.fSell || 0) * o.close;
+    const fc = FLOW ? (o.flowClose || o.close) : o.close;
+    o.fNet = o.fNetVol * fc;
+    o.fBuyVal = (o.fBuy || 0) * fc;
+    o.fSellVal = (o.fSell || 0) * fc;
     o.turnover = o.shares ? (o.vol / o.shares) * 100 : 0;          // % saham tercatat
-    o.foreignPart = o.vol ? ((o.fBuy || 0) + (o.fSell || 0)) / (2 * o.vol) : 0;
+    o.foreignPart = FLOW ? (o.flowVol ? ((o.fBuy || 0) + (o.fSell || 0)) / (2 * o.flowVol) : 0) : (o.vol ? ((o.fBuy || 0) + (o.fSell || 0)) / (2 * o.vol) : 0);
     o.spread = o.bid > 0 && o.offer > 0 ? ((o.offer - o.bid) / ((o.offer + o.bid) / 2)) * 100 : null;
     o.margin = (o.marginMonths || []).includes(LAST_M);
     o.hasLP = o.lp !== null && o.lp !== undefined;
@@ -52,7 +63,8 @@
   };
   market.pct = market.mcapPrev ? (market.mcap / market.mcapPrev - 1) * 100 : 0;
   market.fNet = market.fBuy - market.fSell;
-  market.foreignShare = market.val ? (market.fBuy + market.fSell) / (2 * market.val) * 100 : 0;
+  market.foreignShare = FLOW ? (() => { const v = sum(stocks, s => s.flowVal); return v ? (market.fBuy + market.fSell) / (2 * v) * 100 : null; })() : (market.val ? (market.fBuy + market.fSell) / (2 * market.val) * 100 : 0);
+  if (FLOW) market.freq = null;
 
   const sectors = Object.keys(SECT).map(k => {
     const ss = stocks.filter(s => s.sektor === k);
@@ -98,7 +110,8 @@
 
   window.M = {
     RAW, SECT, stocks, byCode, traded, market, sectors, brokers, brokerTotal, hhi,
-    margin: RAW.margin, asOf: RAW.asOf, lastMarginM: LAST_M, lastMarginLabel: BULAN[LAST_M] + ' 2026', indexEval: RAW.indexEval || {}, lpCount: RAW.lpCount,
+    margin: RAW.margin, asOf: RAW.asOf, asOfISO: RAW.asOfISO || null, source: SOURCE, flowAsOf, flowStale: !!FLOW,
+    idxAsOf: RAW.idxAsOf || RAW.asOf, lastMarginM: LAST_M, lastMarginLabel: BULAN[LAST_M] + ' 2026', indexEval: RAW.indexEval || {}, lpCount: RAW.lpCount,
     fmtNum, fmtRp, fmtBig, fmtPct, sum,
   };
 })();

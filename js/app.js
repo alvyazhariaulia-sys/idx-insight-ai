@@ -82,33 +82,102 @@
   const pages = {};
 
   pages.overview = () => {
+    const I = window.Insight;
     renderHero();
+    const yahoo = M.source === 'yahoo';
     el('kpis').innerHTML = [
       kpi('Kapitalisasi pasar', fmtRp(market.mcap), `<span class="${pctClass(market.pct)}">${fmtPct(market.pct)}</span> vs hari sebelumnya`),
-      kpi('Nilai transaksi', fmtRp(market.val), `Non-reguler ${fmtRp(market.nrVal)}`),
+      kpi('Nilai transaksi', fmtRp(market.val), yahoo ? 'estimasi dari volume × harga' : `Non-reguler ${fmtRp(market.nrVal)}`),
       kpi('Volume', fmtBig(market.vol) + ' lbr', `${fmtNum(market.vol / 100)} lot`),
-      kpi('Frekuensi', fmtNum(market.freq) + '×', `${market.traded} saham ditransaksikan`),
+      yahoo ? kpi('Saham ditransaksikan', fmtNum(market.traded), `dari ${market.count} saham tercatat`)
+        : kpi('Frekuensi', fmtNum(market.freq) + '×', `${market.traded} saham ditransaksikan`),
       kpi('Naik / Turun', `<span class="up">${market.up}</span> / <span class="down">${market.down}</span>`, `${market.flat} tetap · ${market.notTraded} tidak aktif`),
-      kpi('Net asing (estimasi)', fmtRp(market.fNet), `Partisipasi ±${fmtNum(market.foreignShare, 1)}%`, pctClass(market.fNet)),
+      kpi('Net asing (estimasi)', fmtRp(market.fNet), M.flowStale ? `data IDX ${esc(M.flowAsOf)}` : `Partisipasi ±${fmtNum(market.foreignShare, 1)}%`, pctClass(market.fNet)),
     ].join('');
+
+    // --- AI summary + stempel waktu ---
     el('aiSummary').innerHTML = AILocal.md(AILocal.narrative().join('\n\n'));
-    drawTreemap();
-    const bd = [['Naik', market.up, css('--up')], ['Tetap', market.flat, css('--mid')], ['Turun', market.down, css('--down')], ['Tidak ditransaksikan', market.notTraded, css('--surface-2')]];
+    el('aiStamp').innerHTML = `<span class="live-dot"></span> diperbarui otomatis ${esc(M.RAW.updatedAt || HIST.updatedAt || '')} · data ${esc(M.asOf)}`;
+
+    // --- Sentimen (gauge + komponen) ---
+    const S = I.sentiment, scol = S.score >= 60 ? css('--up') : S.score <= 40 ? css('--down') : css('--series-4');
+    el('sentDate').textContent = 'data ' + M.asOf;
+    mk('chSent', {
+      tooltip: { show: false },
+      series: [{ type: 'gauge', startAngle: 200, endAngle: -20, min: 0, max: 100, radius: '100%', center: ['50%', '62%'],
+        progress: { show: true, width: 14, roundCap: true, itemStyle: { color: scol } },
+        axisLine: { lineStyle: { width: 14, color: [[1, css('--surface-2')]] }, roundCap: true },
+        pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
+        anchor: { show: false }, title: { offsetCenter: [0, '28%'], color: scol, fontSize: 15, fontWeight: 700 },
+        detail: { offsetCenter: [0, '-6%'], formatter: '{value}', color: css('--text-primary'), fontSize: 34, fontWeight: 750 },
+        data: [{ value: S.score, name: S.label }] }],
+    });
+    el('sentComp').innerHTML = S.comp.map(c => `<div class="sc-row" title="${esc(c.note)}"><div class="sc-top"><span>${esc(c.label)}</span><b>${c.score}</b></div>
+      <div class="sc-bar"><i style="width:${c.score}%;background:${c.score >= 60 ? css('--up') : c.score <= 40 ? css('--down') : css('--series-4')}"></i></div>
+      <div class="sc-sub">${esc(c.desc)}${c.note ? ` · <em>${esc(c.note)}</em>` : ''}</div></div>`).join('');
+    const q = I.quality(); el('sentQ').innerHTML = q ? `<b>Cara membacanya:</b> ${esc(q)}` : '';
+
+    // --- Penggerak IHSG ---
+    const mv = [...I.movers.down.slice(0, 7).reverse(), ...I.movers.up.slice(0, 7).reverse()];
+    mk('chMovers', {
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: p => { const x = mv[p[0].dataIndex]; return `<b>${x.s.kode}</b> ${esc(short(x.s.nama))}<br>Kontribusi <b>${x.pts > 0 ? '+' : ''}${fmtNum(x.pts, 2)}</b> poin<br>Harga ${fmtPct(x.s.pct)}`; } },
+      grid: { left: 8, right: 44, top: 8, bottom: 4, containLabel: true },
+      xAxis: { type: 'value', axisLabel: { formatter: v => fmtNum(v, 0) } }, yAxis: { type: 'category', data: mv.map(x => x.s.kode) },
+      series: [{ type: 'bar', barMaxWidth: 14, data: mv.map(x => ({ value: +x.pts.toFixed(2), itemStyle: { color: x.pts >= 0 ? css('--up') : css('--down'), borderRadius: x.pts >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4] } })),
+        label: { show: true, position: 'right', color: css('--text-secondary'), fontSize: 11, formatter: p => (p.value > 0 ? '+' : '') + fmtNum(p.value, 1) } }],
+    }, p => openStock(mv[p.dataIndex].s.kode));
+
+    // --- Breadth ---
+    el('breadthDate').textContent = 'data ' + M.asOf;
+    const bd = [['Naik', market.up, css('--up')], ['Tetap', market.flat, css('--mid')], ['Turun', market.down, css('--down')], ['Tidak aktif', market.notTraded, css('--surface-2')]];
     mk('chBreadth', {
-      legend: { top: 0, left: 0 }, grid: { left: 8, right: 8, top: 36, bottom: 0, containLabel: true },
+      legend: { top: 0, left: 0 }, grid: { left: 8, right: 8, top: 30, bottom: 0, containLabel: true },
       tooltip: { trigger: 'item', formatter: p => `${p.seriesName}: <b>${p.value}</b> saham (${fmtNum(p.value / market.count * 100, 1)}%)` },
       xAxis: { type: 'value', max: market.count, show: false }, yAxis: { type: 'category', data: ['Saham'], show: false },
-      series: bd.map(([n, v, c]) => ({ name: n, type: 'bar', stack: 'b', data: [v], barWidth: 42, itemStyle: { color: c, borderColor: css('--surface-1'), borderWidth: 2, borderRadius: 4 }, label: { show: v > 40, color: css('--text-primary'), formatter: `${v}` } })),
+      series: bd.map(([nm, v, c]) => ({ name: nm, type: 'bar', stack: 'b', data: [v], barWidth: 34, itemStyle: { color: c, borderColor: css('--surface-1'), borderWidth: 2, borderRadius: 4 }, label: { show: v > 40, color: css('--text-primary'), formatter: `${v}` } })),
     });
+    const L = I.lq45, adr = market.down ? market.up / market.down : null;
+    const bs = (lbl, v, sub, cls = '') => `<div class="bs"><span>${lbl}</span><b class="${cls}">${v}</b><small>${sub}</small></div>`;
+    el('breadthStats').innerHTML = [
+      bs('Rasio naik/turun', adr == null ? '–' : fmtNum(adr, 2), adr == null ? '' : adr >= 1 ? 'lebih banyak yang naik' : 'lebih banyak yang turun', adr >= 1 ? 'up' : 'down'),
+      bs('LQ45 di atas MA20', L.n ? fmtNum(L.above20, 0) + '%' : '–', L.n ? `${L.n} saham` : 'menunggu riwayat', L.above20 >= 50 ? 'up' : 'down'),
+      bs('LQ45 di atas MA50', L.n ? fmtNum(L.above50, 0) + '%' : '–', 'tren menengah', L.above50 >= 50 ? 'up' : 'down'),
+      bs('Puncak / dasar 52 minggu', L.n ? `<span class="up">${L.newHi}</span> / <span class="down">${L.newLo}</span>` : '–', 'saham LQ45'),
+    ].join('');
+
+    drawTreemap();
     const sp = [...sectors].sort((a, b) => a.pct - b.pct);
     mk('chSectorPerf', {
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: v => fmtPct(v) },
+      grid: { left: 8, right: 48, top: 8, bottom: 4, containLabel: true },
       xAxis: { type: 'value', axisLabel: { formatter: v => v + '%' } }, yAxis: { type: 'category', data: sp.map(s => s.nama) },
       series: [{ type: 'bar', barMaxWidth: 16, name: 'Perubahan', data: sp.map(s => ({ value: +s.pct.toFixed(2), itemStyle: { color: s.pct >= 0 ? css('--up') : css('--down'), borderRadius: s.pct >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4] } })), label: { show: true, position: 'right', color: css('--text-secondary'), formatter: p => fmtPct(p.value) } }],
     });
-    miniStockTable('tblGainers', [...traded].sort((a, b) => b.pct - a.pct).slice(0, 10));
-    miniStockTable('tblLosers', [...traded].sort((a, b) => a.pct - b.pct).slice(0, 10));
-    miniStockTable('tblActive', [...traded].sort((a, b) => b.val - a.val).slice(0, 10));
+
+    // --- Top movers (tab) ---
+    const pool = traded.filter(s => s.prev >= 50 && s.val >= 1e8); // abaikan saham yang terlalu sepi (< Rp100 jt)
+    const MV = {
+      gain: [() => [...pool].sort((a, b) => b.pct - a.pct), 'pct'],
+      lose: [() => [...pool].sort((a, b) => a.pct - b.pct), 'pct'],
+      val: [() => [...traded].sort((a, b) => b.val - a.val), 'val'],
+      vol: [() => [...traded].sort((a, b) => b.vol - a.vol), 'vol'],
+      rng: [() => [...pool].filter(s => s.val > 1e9).sort((a, b) => b.range - a.range), 'range'],
+    };
+    const drawMovers = t => {
+      const [f, k] = MV[t];
+      table('tblMovers', [
+        { key: 'kode', label: 'Saham', fmt: codeCell },
+        { key: 'close', label: 'Harga', num: true, fmt: s => fmtNum(s.close) },
+        { key: 'pct', label: '%', num: true, fmt: s => pctCell(s.pct) },
+        k === 'vol' ? { key: 'vol', label: 'Volume', num: true, fmt: s => fmtBig(s.vol) }
+          : k === 'range' ? { key: 'range', label: 'Rentang', num: true, fmt: s => fmtNum(s.range, 1) + '%' }
+            : { key: 'val', label: 'Nilai', num: true, fmt: s => fmtRp(s.val) },
+      ], f().slice(0, 10), { sortable: false, onRow: s => openStock(s.kode) });
+    };
+    el('moverTabs').querySelectorAll('button').forEach(b => b.onclick = () => {
+      el('moverTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawMovers(b.dataset.t);
+    });
+    drawMovers('gain');
   };
 
   function drawTreemap() {
@@ -154,7 +223,7 @@
       { key: 'pct', label: '% (cap-weighted)', num: true, fmt: s => pctCell(s.pct) },
       { key: 'mcap', label: 'Kapitalisasi', num: true, fmt: s => fmtRp(s.mcap) },
       { key: 'val', label: 'Nilai', num: true, fmt: s => fmtRp(s.val) },
-      { key: 'freq', label: 'Frekuensi', num: true, fmt: s => fmtNum(s.freq) },
+      { key: 'freq', label: 'Frekuensi', num: true, fmt: s => M.flowStale ? '–' : fmtNum(s.freq) },
       { key: 'fNet', label: 'Net asing', num: true, fmt: s => `<span class="${pctClass(s.fNet)}">${fmtRp(s.fNet)}</span>` },
       { key: 'margin', label: 'Efek margin', num: true },
     ], sectors, { sortKey: 'mcap' });
@@ -361,9 +430,9 @@
         <div><span>Sebelumnya</span><b>${fmtNum(s.prev)}</b></div><div><span>Open</span><b>${fmtNum(s.open)}</b></div>
         <div><span>Tertinggi</span><b>${fmtNum(s.high)}</b></div><div><span>Terendah</span><b>${fmtNum(s.low)}</b></div>
         <div><span>Volume</span><b>${fmtBig(s.vol)}</b></div><div><span>Nilai</span><b>${fmtRp(s.val)}</b></div>
-        <div><span>Frekuensi</span><b>${fmtNum(s.freq)}</b></div><div><span>Kapitalisasi</span><b>${fmtRp(s.mcap)}</b></div>
+        <div><span>Frekuensi${M.flowStale ? ' (' + esc(M.flowAsOf) + ')' : ''}</span><b>${fmtNum(s.freq ?? s.freqIdx)}</b></div><div><span>Kapitalisasi</span><b>${fmtRp(s.mcap)}</b></div>
         <div><span>Bid</span><b>${fmtNum(s.bid)} × ${fmtBig(s.bidVol)}</b></div><div><span>Offer</span><b>${fmtNum(s.offer)} × ${fmtBig(s.offerVol)}</b></div>
-        <div><span>Beli asing</span><b>${fmtBig(s.fBuy)} lbr</b></div><div><span>Jual asing</span><b>${fmtBig(s.fSell)} lbr</b></div>
+        <div><span>Beli asing${M.flowStale ? ' (' + esc(M.flowAsOf) + ')' : ''}</span><b>${fmtBig(s.fBuy)} lbr</b></div><div><span>Jual asing</span><b>${fmtBig(s.fSell)} lbr</b></div>
         <div><span>Net asing (est.)</span><b class="${pctClass(s.fNet)}">${fmtRp(s.fNet)}</b></div><div><span>Turnover</span><b>${fmtNum(s.turnover, 3)}%</b></div>
       </div>
       <div class="small muted">Riwayat daftar efek margin 2026</div>
@@ -436,8 +505,8 @@
 Dashboard Business Intelligence berbasis AI untuk data Bursa Efek Indonesia, dibangun sebagai **Progressive Web App (PWA)** murni JavaScript — bisa di-install, berjalan offline, dan tidak memerlukan server backend.
 
 ### Sumber data (file resmi BEI)
-- **Ringkasan Saham ${M.asOf}** — ${stocks.length} saham: OHLC, volume, nilai, frekuensi, saham tercatat, beli/jual asing, bid/offer.
-- **Ringkasan Broker ${M.asOf}** — ${brokers.length} anggota bursa: volume, nilai, frekuensi.
+- **Ringkasan Saham ${M.asOf}** — ${stocks.length} saham${M.source === 'yahoo' ? ': harga & volume dari Yahoo Finance (otomatis); frekuensi, asing, bid/offer dari IDX per ' + M.flowAsOf : ': OHLC, volume, nilai, frekuensi, saham tercatat, beli/jual asing, bid/offer'}.
+- **Ringkasan Broker ${M.idxAsOf}** — ${brokers.length} anggota bursa: volume, nilai, frekuensi.
 - **Daftar Saham terbaru** — papan pencatatan & tanggal pencatatan.
 - **Daftar Efek Liquidity Provider terbaru** — ${M.lpCount} efek dengan LP aktif.
 - **Pengumuman Daftar Efek Margin & Short Selling** — ${margin.length} pengumuman (${margin[0].label.replace(' 2026', '')}–${margin[margin.length - 1].label}), lampiran 1.a–1.f dan 2.a–2.c.
@@ -642,7 +711,7 @@ Dashboard Business Intelligence berbasis AI untuk data Bursa Efek Indonesia, dib
     while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
     const w = new Date(d.getTime() + 7 * 3600e3);
     const hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][w.getUTCDay()];
-    return `${hari}, ${w.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][w.getUTCMonth()]} · 17.30 WIB`;
+    return `${hari}, ${w.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][w.getUTCMonth()]} · 17.30 WIB (+cadangan)`;
   }
   const chip = (txt, cls = '') => `<span class="chip ${cls}">${txt}</span>`;
   function renderHero() {
@@ -666,7 +735,7 @@ Dashboard Business Intelligence berbasis AI untuk data Bursa Efek Indonesia, dib
           ((HIST.usdidr || []).length ? chip(`USD/IDR <b>${fmtNum(lastVal(HIST.usdidr), 0)}</b>`) : '');
       }
       el('heroVal').textContent = fmtNum(last, 2);
-      el('heroSub').innerHTML = `<span class="${pctClass(c1)}">${cAbs >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(cAbs), 2)} (${fmtPct(c1)})</span> · penutupan ${fmtTgl(tgl)}`;
+      el('heroSub').innerHTML = `<span class="${pctClass(c1)}">${cAbs >= 0 ? '▲' : '▼'} ${fmtNum(Math.abs(cAbs), 2)} (${fmtPct(c1)})</span> · penutupan ${fmtTgl(tgl)}${(HIST.estimated || []).includes(tgl) && !useStats ? ' · <em>perkiraan</em>' : ''}`;
       el('heroChips').innerHTML = chips;
       let xs, ys;
       if (has && D.length >= 60) { const i0 = rangeStart(D, 63); xs = D.slice(i0); ys = ih.slice(i0); }
@@ -688,13 +757,15 @@ Dashboard Business Intelligence berbasis AI untuk data Bursa Efek Indonesia, dib
       el('chHeroSpark').innerHTML = '<div class="spark-empty">IHSG 3 bulan<br><small>menunggu update data</small></div>';
     }
     const st = Object.assign({}, M.RAW.updateStatus || {}, HIST.status || {});
-    const ok = v => v === 'ok' ? chip('● tersambung', 'ok') : (!v || /^belum/.test(v)) ? chip('● belum dijalankan', 'warn') : chip('● pakai data terakhir', 'warn');
+    const shortD = t => String(t || '').replace(/ \d{4}$/, '');
+    const yahooPx = M.source === 'yahoo';
     el('heroStatus').innerHTML = `<div class="hs-title">⟳ Auto update</div>
       <div class="hs-row"><span>Diperbarui</span><b>${esc(HIST.updatedAt || M.RAW.updatedAt || '–')}</b></div>
       <div class="hs-row"><span>Berikutnya</span><b>${nextUpdate()}</b></div>
-      <div class="hs-row"><span>idx.co.id</span>${ok(st.idx)}</div>
-      <div class="hs-row"><span>Yahoo Finance</span>${ok(st.yahoo)}</div>
-      <div class="hs-row"><span>Daily Statistics</span>${SD.length ? chip(`● ${SD.length} hari s.d. ${fmtTgl(SD[SD.length - 1].date).replace(/ \d{4}$/, '')}`, 'ok') : chip('● belum ada', 'warn')}</div>`;
+      <div class="hs-row"><span>Harga saham</span>${chip(`● ${yahooPx ? 'Yahoo' : 'IDX'} · ${esc(shortD(M.asOf))}`, 'ok')}</div>
+      <div class="hs-row"><span>Riwayat IHSG</span>${st.yahoo === 'ok' ? chip(`● Yahoo · ${esc(shortD(window.Insight.tgl(window.Insight.ihsg.date)))}`, 'ok') : chip('● pakai data terakhir', 'warn')}</div>
+      <div class="hs-row"><span>Asing &amp; broker</span>${chip(`● IDX · ${esc(shortD(M.idxAsOf))}`, M.flowStale ? 'warn' : 'ok')}</div>
+      <div class="hs-row"><span>Daily Statistics</span>${SD.length ? chip(`● ${SD.length} hari s.d. ${fmtTgl(SD[SD.length - 1].date).replace(/ \d{4}$/, '')}`, st.stats === 'ok' ? 'ok' : 'warn') : chip('● belum ada', 'warn')}</div>`;
     renderTicker();
   }
   function renderTicker() {
@@ -722,12 +793,24 @@ Dashboard Business Intelligence berbasis AI untuk data Bursa Efek Indonesia, dib
   setInterval(checkNewData, 15 * 60e3);
   setTimeout(checkNewData, 20e3);
 
+  // ---------- Catatan sumber data per halaman ----------
+  function srcNote(page) {
+    const n = el('srcNote'); if (!n) return;
+    let t = '';
+    if (M.flowStale) {
+      if (page === 'asing' || page === 'broker') t = `Data ${page === 'asing' ? 'asing' : 'broker'} per <b>${esc(M.flowAsOf)}</b> (sumber IDX). IDX membatasi akses otomatis dari server cloud, jadi bagian ini diperbarui saat script laptop dijalankan atau file BEI diunggah.`;
+      else if (['overview', 'sektor', 'screener'].includes(page)) t = `Harga &amp; volume per <b>${esc(M.asOf)}</b> dari Yahoo Finance (otomatis). Frekuensi dan data asing memakai data IDX terakhir (<b>${esc(M.flowAsOf)}</b>). Nilai transaksi adalah estimasi.`;
+    }
+    n.innerHTML = t ? `<span class="sn-ic">ⓘ</span><span>${t}</span>` : ''; n.hidden = !t;
+  }
+
   // ---------- Router ----------
   function show(page) {
     if (!pages[page]) page = 'overview';
     document.querySelectorAll('.page').forEach(p => (p.hidden = p.id !== 'page-' + page));
     document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
     el('pageTitle').textContent = TITLES[page];
+    srcNote(page);
     el('sidebar').classList.remove('open');
     if (!rendered.has(page)) { pages[page](); rendered.add(page); }
     else Object.values(charts).forEach(c => c.resize());

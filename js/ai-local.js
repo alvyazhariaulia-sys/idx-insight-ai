@@ -14,14 +14,14 @@
   const FEATS = [
     { key: 'logVal', label: 'Nilai transaksi (log)', f: s => Math.log10(s.val + 1) },
     { key: 'pct', label: 'Perubahan harga %', f: s => Math.max(-25, Math.min(35, s.pct)) },
-    { key: 'logFreq', label: 'Frekuensi (log)', f: s => Math.log10(s.freq + 1) },
+    { key: 'logFreq', label: 'Frekuensi (log)', f: s => Math.log10((s.freq ?? s.freqIdx ?? 0) + 1) },
     { key: 'turn', label: 'Turnover (log)', f: s => Math.log10(s.turnover + 1e-4) },
     { key: 'foreign', label: 'Partisipasi asing', f: s => s.foreignPart },
   ];
   const universe = traded.filter(s => s.val > 0);
   const Xraw = universe.map(s => FEATS.map(F => F.f(s)));
   const mu = FEATS.map((_, j) => mean(Xraw.map(r => r[j])));
-  const sd = FEATS.map((_, j) => std(Xraw.map(r => r[j])));
+  const sd = FEATS.map((_, j) => std(Xraw.map(r => r[j])) || 1);
   const X = Xraw.map(r => r.map((v, j) => (v - mu[j]) / sd[j]));
   const d2 = (a, b) => a.reduce((t, v, i) => t + (v - b[i]) ** 2, 0);
 
@@ -102,9 +102,9 @@
 
   // ---------- Skor likuiditas ----------
   const pr = (arr, v) => arr.filter(x => x <= v).length / arr.length; // percentile rank
-  const valsSorted = universe.map(s => s.val), freqs = universe.map(s => s.freq);
+  const valsSorted = universe.map(s => s.val), freqs = universe.map(s => s.freq ?? s.freqIdx ?? 0);
   const scores = universe.map(s => {
-    const pv = pr(valsSorted, s.val), pf = pr(freqs, s.freq);
+    const pv = pr(valsSorted, s.val), pf = pr(freqs, s.freq ?? s.freqIdx ?? 0);
     const sp = s.spread == null ? 0 : Math.max(0, 1 - s.spread / 5);
     const score = Math.round(100 * (0.35 * pv + 0.25 * pf + 0.15 * sp + 0.1 * (s.margin ? 1 : 0) + 0.1 * (s.lq45 ? 1 : 0) + 0.05 * (s.hasLP ? 1 : 0)));
     return { s, score, grade: score >= 80 ? 'A' : score >= 65 ? 'B' : score >= 50 ? 'C' : score >= 35 ? 'D' : 'E' };
@@ -113,22 +113,37 @@
 
   // ---------- Narasi otomatis (Natural Language Generation) ----------
   function narrative() {
-    const g = [...traded].sort((a, b) => b.pct - a.pct);
+    const I = window.Insight;
+    const g = [...traded].sort((a, b) => b.pct - a.pct), l = [...traded].sort((a, b) => a.pct - b.pct);
     const act = [...traded].sort((a, b) => b.val - a.val);
     const secs = [...sectors].sort((a, b) => b.pct - a.pct);
     const fb = [...stocks].sort((a, b) => b.fNet - a.fNet), fs = [...stocks].sort((a, b) => a.fNet - b.fNet);
-    const tone = market.pct > 0.5 ? 'menguat cukup solid' : market.pct > 0 ? 'ditutup menguat tipis' : market.pct > -0.5 ? 'melemah tipis' : 'tertekan';
-    const breadth = market.up > market.down ? 'didukung breadth positif' : 'meski breadth cenderung negatif';
-    const top5val = act.slice(0, 5).reduce((a, s) => a + s.val, 0) / market.val * 100;
+    const top5val = market.val ? act.slice(0, 5).reduce((a, s) => a + s.val, 0) / market.val * 100 : 0;
     const ml = margin[margin.length - 1], m0 = margin[0];
-    return [
-      `Pada perdagangan **${M.asOf}**, kapitalisasi pasar seluruh saham ${tone} **${fmtPct(market.pct)}** menjadi **${fmtRp(market.mcap)}**, ${breadth}: **${market.up}** saham naik, **${market.down}** turun, dan **${market.flat}** tetap.`,
-      `Nilai transaksi mencapai **${fmtRp(market.val)}** dari **${fmtNum(market.freq)}** kali transaksi. Likuiditas terkonsentrasi: 5 saham teraktif (${act.slice(0, 5).map(s => s.kode).join(', ')}) menyerap **${fmtNum(top5val, 1)}%** nilai transaksi.`,
-      `Sektor terkuat adalah **${secs[0].nama}** (${fmtPct(secs[0].pct)}), sedangkan **${secs[secs.length - 1].nama}** paling lemah (${fmtPct(secs[secs.length - 1].pct)}).`,
-      `Investor asing mencatat estimasi **net ${market.fNet >= 0 ? 'buy' : 'sell'} ${fmtRp(Math.abs(market.fNet))}**, dengan akumulasi terbesar di **${fb[0].kode}** (${fmtRp(fb[0].fNet)}) dan distribusi terbesar di **${fs[0].kode}** (${fmtRp(fs[0].fNet)}).`,
-      `Top gainer hari itu **${g[0].kode}** (${fmtPct(g[0].pct)}); model deteksi anomali menandai **${anomalies.length}** saham dengan aktivitas tidak biasa.`,
-      `Daftar efek margin ${ml.total >= m0.total ? 'bertambah' : 'berkurang'} dari **${m0.total}** (${m0.label}) menjadi **${ml.total}** efek (${ml.label}); bulan terakhir ada **${ml.baru.length}** efek baru dan **${ml.keluar.length}** keluar.`,
-    ];
+    const out = [];
+    const x = I && I.ihsg;
+    if (x && x.val) {
+      const arah = x.pct > 0.5 ? 'menguat' : x.pct > 0 ? 'naik tipis' : x.pct > -0.5 ? 'turun tipis' : 'melemah';
+      const ma = x.aboveMA20 == null ? '' : x.aboveMA20 && x.aboveMA50 ? ', masih di atas rata-rata 20 dan 50 hari' : x.aboveMA20 ? ', di atas rata-rata 20 hari tapi masih di bawah rata-rata 50 hari' : x.aboveMA50 === false ? ', di bawah rata-rata 20 dan 50 hari' : ', di bawah rata-rata 20 hari';
+      out.push(`IHSG ${arah} **${fmtPct(x.pct)}** ke level **${fmtNum(x.val, 2)}** pada **${I.tgl(x.date)}**${x.estimated ? ' (perkiraan, data Yahoo untuk indeks belum terbit)' : ''}. Dalam sepekan IHSG ${fmtPct(x.w1, 1)} dan sebulan ${fmtPct(x.m1, 1)}${ma}.`);
+    } else {
+      out.push(`Pada perdagangan **${M.asOf}**, kapitalisasi pasar seluruh saham bergerak **${fmtPct(market.pct)}** menjadi **${fmtRp(market.mcap)}**.`);
+    }
+    if (I) {
+      const S = I.sentiment;
+      out.push(`Sentimen pasar **${S.label.toLowerCase()}** dengan skor **${S.score}/100**: **${market.up}** saham naik, **${market.down}** turun, dan **${market.flat}** tetap${I.lq45.n ? `, sementara **${fmtNum(I.lq45.above20, 0)}%** saham LQ45 berada di atas rata-rata 20 harinya` : ''}.`);
+      const L = I.liquidity;
+      out.push(`Nilai transaksi${L.estimated ? ' (estimasi dari volume Yahoo)' : ''} sekitar **${fmtRp(market.val)}**${L.ratio ? `, atau **${fmtNum(L.ratio * 100, 0)}%** dari rata-rata 20 hari` : ''}. Lima saham teraktif (${act.slice(0, 5).map(s => s.kode).join(', ')}) menyerap **${fmtNum(top5val, 1)}%** dari total nilai.`);
+      const up = I.movers.up.slice(0, 3), dn = I.movers.down.slice(0, 3);
+      if (up.length && dn.length) out.push(`Penggerak utama indeks: ${up.map(m => `**${m.s.kode}** (${m.pts > 0 ? '+' : ''}${fmtNum(m.pts, 1)} poin)`).join(', ')}. Penekan terbesar: ${dn.map(m => `**${m.s.kode}** (${fmtNum(m.pts, 1)} poin)`).join(', ')}.`);
+    }
+    out.push(`Sektor terkuat adalah **${secs[0].nama}** (${fmtPct(secs[0].pct)}), sedangkan **${secs[secs.length - 1].nama}** paling lemah (${fmtPct(secs[secs.length - 1].pct)}).`);
+    if (M.flowStale) out.push(`Data asing terakhir dari IDX (**${M.flowAsOf}**) mencatat estimasi net ${market.fNet >= 0 ? 'buy' : 'sell'} **${fmtRp(Math.abs(market.fNet))}**, terbesar di **${fb[0].kode}** dan distribusi di **${fs[0].kode}**. Data asing hari ini belum tersedia karena IDX membatasi akses otomatis.`);
+    else out.push(`Investor asing mencatat estimasi **net ${market.fNet >= 0 ? 'buy' : 'sell'} ${fmtRp(Math.abs(market.fNet))}**, dengan akumulasi terbesar di **${fb[0].kode}** (${fmtRp(fb[0].fNet)}) dan distribusi terbesar di **${fs[0].kode}** (${fmtRp(fs[0].fNet)}).`);
+    const q = I && I.quality(); if (q) out.push(`**Cara membacanya:** ${q}`);
+    out.push(`Top gainer **${g[0].kode}** (${fmtPct(g[0].pct)}), top loser **${l[0].kode}** (${fmtPct(l[0].pct)}); model deteksi anomali menandai **${anomalies.length}** saham dengan aktivitas tidak biasa.`);
+    out.push(`Daftar efek margin ${ml.total >= m0.total ? 'bertambah' : 'berkurang'} dari **${m0.total}** (${m0.label}) menjadi **${ml.total}** efek (${ml.label}); bulan terakhir ada **${ml.baru.length}** efek baru dan **${ml.keluar.length}** keluar.`);
+    return out;
   }
 
   // ---------- Markdown mini ----------
@@ -176,8 +191,8 @@
     const sc = scoreOf[s.kode];
     const parts = [`### ${s.kode} — ${s.nama}`,
       `Sektor **${s.sektorNama}**, papan **${s.papan || '–'}**. Harga ditutup **${fmtNum(s.close)}** (${fmtPct(s.pct)}) dari ${fmtNum(s.prev)}; rentang ${fmtNum(s.low)}–${fmtNum(s.high)}.`,
-      `Nilai transaksi **${fmtRp(s.val)}**, volume ${fmtBig(s.vol)} lembar, ${fmtNum(s.freq)} kali. Kapitalisasi **${fmtRp(s.mcap)}**.`,
-      `Asing: beli ${fmtBig(s.fBuy)} vs jual ${fmtBig(s.fSell)} lembar → estimasi **net ${s.fNet >= 0 ? 'buy' : 'sell'} ${fmtRp(Math.abs(s.fNet))}**.`,
+      `Nilai transaksi **${fmtRp(s.val)}**, volume ${fmtBig(s.vol)} lembar${s.freq != null ? `, ${fmtNum(s.freq)} kali` : ''}. Kapitalisasi **${fmtRp(s.mcap)}**.`,
+      `Asing${M.flowStale ? ` (data IDX ${M.flowAsOf})` : ''}: beli ${fmtBig(s.fBuy)} vs jual ${fmtBig(s.fSell)} lembar → estimasi **net ${s.fNet >= 0 ? 'buy' : 'sell'} ${fmtRp(Math.abs(s.fNet))}**.`,
       `Status: ${s.margin ? `**efek margin** (${M.lastMarginLabel})` : 'bukan efek margin'}${s.lq45 ? ', termasuk daftar **LQ45**' : ''}${s.hasLP ? ', memiliki **liquidity provider**' : ''}. Tercatat di daftar margin ${s.marginMonths.length}/${margin.length} bulan tahun 2026.`];
     if (sc) parts.push(`Skor likuiditas AI: **${sc.score}/100 (grade ${sc.grade})**.`);
     const an = anomalies.find(a => a.s.kode === s.kode);

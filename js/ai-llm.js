@@ -24,8 +24,9 @@
     const tick = AILocal.findTickers(question);
     const km = AILocal.kmeans(4);
     const lines = [
-      `TANGGAL DATA: ${M.asOf} (Ringkasan Saham & Broker BEI).`,
-      `PASAR: ${market.count} saham, ${market.traded} ditransaksikan. Kapitalisasi ${fmtRp(market.mcap)} (${fmtPct(market.pct)} vs hari sebelumnya). Nilai ${fmtRp(market.val)}, volume ${fmtNum(market.vol)} lembar, frekuensi ${fmtNum(market.freq)}. Naik ${market.up}, turun ${market.down}, tetap ${market.flat}. Estimasi net asing ${fmtRp(market.fNet)}.`,
+      `TANGGAL DATA: ${M.asOf} (${M.source === 'yahoo' ? `harga & volume dari Yahoo Finance; nilai transaksi estimasi; data asing, frekuensi & broker dari IDX per ${M.flowAsOf}` : 'Ringkasan Saham & Broker BEI'}).`,
+      window.Insight ? `SENTIMEN: ${Insight.sentiment.label} (${Insight.sentiment.score}/100). IHSG ${fmtNum(Insight.ihsg.val, 2)} (${fmtPct(Insight.ihsg.pct)}; 1 minggu ${fmtPct(Insight.ihsg.w1, 1)}; 1 bulan ${fmtPct(Insight.ihsg.m1, 1)}). Penggerak: ${Insight.movers.up.slice(0, 5).map(m => m.s.kode + ' ' + fmtNum(m.pts, 1) + ' poin').join(', ')}. Penekan: ${Insight.movers.down.slice(0, 5).map(m => m.s.kode + ' ' + fmtNum(m.pts, 1) + ' poin').join(', ')}.` : '',
+      `PASAR: ${market.count} saham, ${market.traded} ditransaksikan. Kapitalisasi ${fmtRp(market.mcap)} (${fmtPct(market.pct)} vs hari sebelumnya). Nilai ${fmtRp(market.val)}, volume ${fmtNum(market.vol)} lembar, frekuensi ${market.freq == null ? 'n/a' : fmtNum(market.freq)}. Naik ${market.up}, turun ${market.down}, tetap ${market.flat}. Estimasi net asing ${fmtRp(market.fNet)}.`,
       'SEKTOR (nama|%|nilai|mcap|naik/tetap/turun|net asing):',
       ...sectors.map(s => `${s.nama}|${fmtPct(s.pct)}|${fmtRp(s.val)}|${fmtRp(s.mcap)}|${s.up}/${s.flat}/${s.down}|${fmtRp(s.fNet)}`),
       'TOP GAINERS:', top(traded, (a, b) => b.pct - a.pct),

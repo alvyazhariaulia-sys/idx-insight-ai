@@ -2,12 +2,15 @@
 update_data.py — dijalankan otomatis oleh GitHub Actions setiap hari bursa.
 
 1. Ringkasan Saham & Ringkasan Broker terbaru dari idx.co.id
-   (endpoint GetStockSummary / GetBrokerSummary, sumber yang sama dengan file Excel
-   di menu "Ringkasan Perdagangan" BEI). Memakai curl_cffi supaya lolos Cloudflare.
-   Kalau gagal (misalnya diblokir), data lama tetap dipakai, dashboard tidak rusak.
-2. Riwayat harga 1 tahun IHSG (^JKSE), saham LQ45 (.JK) dan kurs USD/IDR
-   dari Yahoo Finance (yfinance) untuk halaman "Tren IHSG & LQ45".
-3. Daftar efek margin, LQ45 dan liquidity provider tetap dari file pengumuman BEI
+   (endpoint GetStockSummary / GetBrokerSummary). Data paling lengkap (frekuensi,
+   asing, broker), tapi IDX memblokir server GitHub (HTTP 403). Dari laptop di
+   jaringan Indonesia biasanya berhasil, lihat tools/update_lokal.bat.
+2. Harga harian SEMUA saham BEI (.JK) dari Yahoo Finance. Dipakai kalau datanya
+   lebih baru daripada data IDX terakhir, jadi Ringkasan Pasar, sektor, peta pasar,
+   screener dan top movers tetap ter-update otomatis di cloud. Frekuensi, asing dan
+   broker tetap memakai data IDX terakhir (disimpan di idxFlow beserta tanggalnya).
+3. Riwayat harga 1 tahun IHSG (^JKSE), saham LQ45 dan kurs USD/IDR dari Yahoo.
+4. Daftar efek margin, LQ45 dan liquidity provider tetap dari file pengumuman BEI
    (diolah tools/etl.py), karena BEI hanya merilisnya dalam bentuk lampiran bulanan.
 
 Pemakaian:  python tools/update_data.py            (dari folder paling atas repo)
@@ -110,6 +113,10 @@ def update_idx(data, today):
             if brokers:
                 data['brokers'] = brokers
             data['asOf'] = tgl_label(d)
+            data['asOfISO'] = d.isoformat()
+            data['source'] = 'idx'
+            data['idxAsOf'] = tgl_label(d)
+            data.pop('idxFlow', None)
             log(f'IDX OK: {len(stocks)} saham, {len(brokers)} broker, tanggal {d}')
             return True
     raise RuntimeError('tidak ada data IDX 8 hari terakhir')
@@ -136,6 +143,9 @@ def update_history(lq45_codes):
     if ihsg is None or ihsg.dropna().empty:
         raise RuntimeError('data ^JKSE kosong')
     ihsg = ihsg.dropna()
+    now = dt.datetime.now(WIB)
+    if now.hour * 60 + now.minute < 16 * 60 + 15:  # bar hari ini belum final
+        ihsg = ihsg[[x.date() < now.date() for x in ihsg.index]]
     idx = ihsg.index
     dates = [d.strftime('%Y-%m-%d') for d in idx]
     r2 = lambda v: None if v != v else round(float(v), 2)  # NaN -> None
@@ -149,6 +159,131 @@ def update_history(lq45_codes):
             out['stocks'][c] = [r2(v) for v in s.reindex(idx).ffill()]
     log(f'Yahoo OK: {len(dates)} hari, {len(out["stocks"])} saham LQ45')
     return out
+
+
+BULAN_IDX = {b: i for i, b in enumerate(BULAN) if b}
+
+
+def parse_label(lbl):
+    """'23 Des 2026' -> date"""
+    try:
+        d, m, y = str(lbl).split()
+        return dt.date(int(y), BULAN_IDX[m], int(d))
+    except Exception:
+        return None
+
+
+def ohlcv(df, ticker):
+    import pandas as pd
+    if isinstance(df.columns, pd.MultiIndex):
+        if ticker not in df.columns.get_level_values(0):
+            return None
+        sub = df[ticker]
+    else:
+        sub = df
+    sub = sub.dropna(subset=['Close'])
+    return sub if len(sub) else None
+
+
+def update_market_yahoo(data):
+    """Harga harian semua saham dari Yahoo. Kembalikan tanggal data (date) atau None."""
+    import yfinance as yf
+    from collections import Counter
+    codes = [r[0] for r in data['stocks']]
+    per = {}
+    for i in range(0, len(codes), 150):
+        chunk = codes[i:i + 150]
+        df = yf.download([c + '.JK' for c in chunk], period='15d', interval='1d', group_by='ticker',
+                         auto_adjust=False, progress=False, threads=True)
+        for c in chunk:
+            sub = ohlcv(df, c + '.JK')
+            if sub is not None and len(sub) >= 2:
+                per[c] = sub
+    if len(per) < 300:
+        raise RuntimeError(f'data Yahoo hanya {len(per)} saham')
+    now = dt.datetime.now(WIB)
+    open_today = now.hour * 60 + now.minute < 16 * 60 + 15   # sebelum 16.15 WIB bar hari ini belum final
+    if open_today:  # buang bar hari ini (masih berjalan), pakai hari bursa terakhir yang sudah tutup
+        per = {c: sub[[x.date() < now.date() for x in sub.index]] for c, sub in per.items()}
+        per = {c: sub for c, sub in per.items() if len(sub) >= 2}
+    last_dates = Counter(sub.index[-1].date() for sub in per.values())
+    D = last_dates.most_common(1)[0][0]
+    cur = parse_label(data.get('asOf'))
+    if cur and D <= cur:
+        log(f'Yahoo: data {D} tidak lebih baru dari {cur}, harga saham tidak diubah')
+        return None
+    # simpan data asing/frekuensi/broker IDX terakhir sebelum baris saham ditimpa
+    if data.get('source', 'idx') == 'idx':
+        data['idxAsOf'] = data.get('asOf')
+        data['idxFlow'] = {'asOf': data.get('asOf'), 'cols': ['kode', 'fBuy', 'fSell', 'freq', 'close', 'nrVal', 'vol', 'val'],
+                           'rows': [[r[0], r[15], r[16], r[13], r[9], r[21], r[11], r[12]] for r in data['stocks']]}
+    n_ok = 0
+    for r in data['stocks']:
+        sub = per.get(r[0])
+        if sub is None:
+            continue
+        ds = [x.date() for x in sub.index]
+        if D in ds:
+            j = ds.index(D)
+            if j == 0:
+                continue
+            row, prev = sub.iloc[j], float(sub['Close'].iloc[j - 1])
+            o, h, l, c = (float(row[k]) for k in ('Open', 'High', 'Low', 'Close'))
+            v = float(row.get('Volume') or 0)
+        else:  # tidak ada bar untuk tanggal D: dianggap tidak ditransaksikan
+            prev = c = float(sub['Close'].iloc[-1]); o = h = l = 0.0; v = 0.0
+        r[5], r[6], r[7], r[8], r[9] = round(prev), round(o), round(h), round(l), round(c)
+        r[10] = r[9] - r[5]
+        r[11] = int(v)
+        r[12] = int(round(v * ((h + l + c) / 3 if v else 0)))      # estimasi nilai transaksi
+        r[13] = 0                                                   # frekuensi tidak tersedia di Yahoo
+        r[15] = r[16] = 0
+        r[17] = r[18] = r[19] = r[20] = 0
+        r[21] = 0
+        n_ok += 1
+    data['asOf'] = tgl_label(D)
+    data['asOfISO'] = D.isoformat()
+    data['source'] = 'yahoo'
+    log(f'Yahoo market OK: {n_ok} saham, tanggal {D}')
+    return D
+
+
+def patch_ihsg(hist, D, data):
+    """Pastikan IHSG punya titik untuk tanggal D (Yahoo kadang telat untuk ^JKSE)."""
+    if not D or not hist.get('dates'):
+        return
+    iso = D.isoformat()
+    if hist['dates'][-1] >= iso:
+        return
+    val = None
+    try:
+        import yfinance as yf
+        h = yf.Ticker('^JKSE').history(period='10d', interval='1d', auto_adjust=False)
+        for idx_, row in h.iterrows():
+            if idx_.date() == D:
+                val = round(float(row['Close']), 2)
+    except Exception as e:
+        log('patch IHSG gagal:', e)
+    est = False
+    if val is None:  # perkiraan dari perubahan kapitalisasi seluruh saham
+        cap = sum(r[9] * (r[14] or 0) for r in data['stocks'])
+        capp = sum(r[5] * (r[14] or 0) for r in data['stocks'])
+        prev = next((x for x in reversed(hist['ihsg']) if x is not None), None)
+        if cap and capp and prev:
+            val, est = round(prev * cap / capp, 2), True
+    if val is None:
+        return
+    hist['dates'].append(iso)
+    hist['ihsg'].append(val)
+    for k in ('usdidr',):
+        if hist.get(k):
+            hist[k].append(hist[k][-1])
+    for k, arr in (hist.get('stocks') or {}).items():
+        r = next((x for x in data['stocks'] if x[0] == k), None)
+        arr.append(r[9] if r and r[9] else (arr[-1] if arr else None))
+    if est:
+        hist.setdefault('estimated', []).append(iso)
+    log(f'IHSG {iso} = {val}{" (estimasi)" if est else ""}')
 
 
 # ---------------------------------------------------------------- main
@@ -186,14 +321,27 @@ def main():
         status['idx'] = f'gagal: {e}'
         log('IDX', status['idx'])
 
+    D = None
+    try:
+        D = update_market_yahoo(data)
+        status['yahooMarket'] = 'ok'
+    except Exception as e:
+        status['yahooMarket'] = f'gagal: {e}'
+        log('Yahoo market', status['yahooMarket'])
+
     lq45 = [r[0] for r in data['stocks'] if r[22]]
     try:
         h = update_history(lq45)
         hist.update(h)
+        hist['estimated'] = []
         status['yahoo'] = 'ok'
     except Exception as e:
         status['yahoo'] = f'gagal: {e}'
         log('Yahoo', status['yahoo'])
+    try:
+        patch_ihsg(hist, D or parse_label(data.get('asOf')), data)
+    except Exception as e:
+        log('patch IHSG', e)
 
     try:
         n = update_daily_stats()

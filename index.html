@@ -48,6 +48,7 @@
       </div>
     </header>
 
+    <div class="src-note" id="srcNote" hidden></div>
     <main id="pages">
       <!-- OVERVIEW -->
       <section class="page" id="page-overview">
@@ -63,9 +64,31 @@
           <div class="hero-status" id="heroStatus"></div>
         </div>
         <div class="kpis" id="kpis"></div>
-        <div class="card ai-card" id="aiSummaryCard">
-          <div class="card-head"><h2>✦ Ringkasan otomatis oleh AI</h2><span class="muted small">Dihasilkan dari data secara lokal — tanpa internet</span></div>
-          <div id="aiSummary" class="prose"></div>
+        <div class="ov-top">
+          <div class="card sent-card" id="sentCard">
+            <div class="card-head"><h2>Sentimen Pasar</h2><span class="muted small" id="sentDate"></span></div>
+            <div class="sent-wrap">
+              <div class="sent-gauge" id="chSent" role="img" aria-label="Skor sentimen pasar"></div>
+              <div class="sent-comp" id="sentComp"></div>
+            </div>
+            <p class="sent-q" id="sentQ"></p>
+            <p class="muted small" style="margin:6px 0 0">Skor 0 sampai 100 dari lima komponen: breadth, momentum IHSG, tren LQ45, likuiditas, dan aliran dana asing. Di atas 60 positif, di bawah 40 negatif.</p>
+          </div>
+          <div class="card ai-card" id="aiSummaryCard">
+            <div class="card-head"><h2>✦ Ringkasan otomatis oleh AI</h2><span class="ai-stamp" id="aiStamp"></span></div>
+            <div id="aiSummary" class="prose"></div>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <div class="card-head"><h2>Penggerak IHSG</h2><span class="muted small">kontribusi dalam poin indeks</span></div>
+            <div class="chart" id="chMovers"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Market Breadth</h2><span class="muted small" id="breadthDate"></span></div>
+            <div class="chart xshort" id="chBreadth"></div>
+            <div class="bstats" id="breadthStats"></div>
+          </div>
         </div>
         <div class="card">
           <div class="card-head">
@@ -75,18 +98,18 @@
               <label>Cakupan <select id="tmScope"><option value="all">Semua saham</option><option value="lq45">LQ45</option><option value="margin">Efek Margin</option></select></label>
             </div>
           </div>
-          <p class="muted small">Luas kotak = ukuran, warna = perubahan harga harian (merah turun · abu-abu tetap · hijau naik, dibatasi ±5%). Klik kotak untuk detail saham. Terinspirasi heatmap Finviz (AS) &amp; TradingView.</p>
+          <p class="muted small">Luas kotak = ukuran, warna = perubahan harga harian (merah turun · abu-abu tetap · hijau naik, dibatasi ±5%). Klik kotak untuk detail saham.</p>
           <div class="chart tall" id="chTreemap"></div>
           <div class="legend-div"><span>−5%</span><i></i><span>0</span><i class="up"></i><span>+5%</span></div>
         </div>
         <div class="grid2">
-          <div class="card"><div class="card-head"><h2>Market Breadth</h2></div><div class="chart short" id="chBreadth"></div></div>
-          <div class="card"><div class="card-head"><h2>Kinerja Sektor (bobot kapitalisasi)</h2></div><div class="chart" id="chSectorPerf"></div></div>
-        </div>
-        <div class="grid3">
-          <div class="card"><div class="card-head"><h2>Top Gainers</h2></div><div id="tblGainers"></div></div>
-          <div class="card"><div class="card-head"><h2>Top Losers</h2></div><div id="tblLosers"></div></div>
-          <div class="card"><div class="card-head"><h2>Teraktif (Nilai)</h2></div><div id="tblActive"></div></div>
+          <div class="card"><div class="card-head"><h2>Kinerja Sektor</h2><span class="muted small">bobot kapitalisasi</span></div><div class="chart" id="chSectorPerf"></div></div>
+          <div class="card">
+            <div class="card-head"><h2>Top Movers</h2>
+              <div class="seg" id="moverTabs"><button data-t="gain" class="on">Naik</button><button data-t="lose">Turun</button><button data-t="val">Nilai</button><button data-t="vol">Volume</button><button data-t="rng">Volatil</button></div>
+            </div>
+            <div id="tblMovers"></div>
+          </div>
         </div>
       </section>
 
@@ -293,6 +316,7 @@
 <script src="data/history.js"></script>
 <script src="data/daily_stats.js"></script>
 <script src="js/model.js"></script>
+<script src="js/insight.js"></script>
 <script src="js/ai-local.js"></script>
 <script src="js/ai-llm.js"></script>
 <script src="js/app.js"></script>

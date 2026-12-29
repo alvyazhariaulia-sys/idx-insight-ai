@@ -12,15 +12,23 @@ Aplikasi ini statis dan di-hosting gratis di **GitHub Pages**. Data diperbarui o
 | Kapan | Yang terjadi |
 |---|---|
 | Setiap ada perubahan file (push ke `main`) | Aplikasi langsung di-deploy ulang |
-| Senin–Jumat 17.30 WIB | `tools/update_data.py` mengambil data terbaru, menyimpannya ke `data/`, lalu men-deploy ulang |
+| Senin–Jumat 17.30 WIB, cadangan 19.00 & 21.30 WIB, susulan 08.00 WIB | `tools/update_data.py` mengambil data terbaru, menyimpannya ke `data/`, lalu men-deploy ulang. Jadwal cadangan ada karena GitHub sering menunda jadwal; kalau data sudah terbaru, run berikutnya tidak mengubah apa pun |
 | Kapan saja (tab **Actions ▸ Update data & deploy ▸ Run workflow**) | Update data manual |
 
-Sumber data yang diperbarui otomatis:
-- **Ringkasan Saham & Ringkasan Broker** dari idx.co.id (endpoint `GetStockSummary` dan `GetBrokerSummary`, sumber yang sama dengan file Excel Ringkasan Perdagangan BEI).
-- **IDX Daily Statistics** (PDF resmi harian BEI) diunduh lalu diekstrak oleh `tools/parse_daily_stats.py` menjadi `data/daily_stats.js`, untuk halaman *Statistik Harian BEI*.
-- **Riwayat harga 1 tahun IHSG (^JKSE), saham LQ45 (.JK), dan kurs USD/IDR** dari Yahoo Finance, untuk halaman *Tren IHSG & LQ45*.
+Alur sumber data (digabung, otomatis memilih yang paling baru):
 
-Kalau salah satu sumber gagal diakses (misalnya idx.co.id memblokir server GitHub), data terakhir yang berhasil tetap dipakai, sehingga dashboard tidak pernah kosong. Status setiap sumber terlihat di tooltip penanda **⟳ Update** di kanan atas. Daftar efek margin, LQ45, dan liquidity provider hanya dirilis BEI dalam bentuk lampiran pengumuman bulanan, jadi bagian itu diperbarui manual lewat `tools/etl.py`.
+| Data | Sumber utama | Kalau sumber utama gagal |
+|---|---|---|
+| Harga, OHLC, volume semua saham BEI | idx.co.id (`GetStockSummary`) | **Yahoo Finance** (`KODE.JK`, semua saham). Nilai transaksi dihitung sebagai estimasi volume × harga rata-rata |
+| Frekuensi, beli/jual asing, broker | idx.co.id | Data IDX terakhir tetap dipakai dan diberi label tanggalnya (`idxFlow` di `data/data.js`) |
+| IHSG, LQ45 & USD/IDR 1 tahun | Yahoo Finance | Kalau ^JKSE telat terbit, IHSG hari itu diperkirakan dari perubahan kapitalisasi seluruh saham dan diberi label *perkiraan* |
+| IDX Daily Statistics (PDF) | idx.co.id | Data terakhir tetap dipakai |
+
+Catatan: idx.co.id memblokir server GitHub (HTTP 403), sehingga di cloud yang berjalan otomatis adalah jalur Yahoo. Untuk melengkapi frekuensi, data asing, broker, dan Daily Statistics, jalankan **`tools/update_lokal.bat`** dari laptop (jaringan Indonesia biasanya tidak diblokir). Syaratnya Python 3 dan Git terpasang, dan folder repo hasil `git clone`. Script ini menjalankan updater yang sama lalu `git push`, dan GitHub Pages langsung ter-deploy ulang.
+
+**Ringkasan AI** dan **Sentimen Pasar** di halaman utama dihitung ulang di browser dari data terbaru setiap kali halaman dibuka, jadi ikut ter-update otomatis tanpa API key. Status setiap sumber terlihat di panel **⟳ Auto update** pada halaman Ringkasan Pasar. Daftar efek margin, LQ45, dan liquidity provider hanya dirilis BEI dalam bentuk lampiran pengumuman bulanan, jadi bagian itu diperbarui manual lewat `tools/etl_update.py`.
+
+Referensi desain halaman Ringkasan Pasar (amati, tiru, modifikasi): panel *Market breadth* dan daftar *Gainers/Losers/Most active* TradingView, kartu *Daily Market Performance* Stockbit, fitur *Market Sentiment* & *Top Movers* Tuntun Sekuritas, serta ringkasan pasar AI Google Finance.
 
 Cara mengaktifkan di repository baru:
 1. Upload semua file ke branch `main`, dengan `index.html` di folder paling atas.
